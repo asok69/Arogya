@@ -1,0 +1,58 @@
+@import "tailwindcss";
+@import "@fontsource-variable/plus-jakarta-sans";
+@import "@fontsource/noto-sans-devanagari/400.css";
+@import "@fontsource/noto-sans-devanagari/600.css";
+@import "@fontsource/noto-sans-devanagari/700.css";
+
+/* Design tokens. See docs/DESIGN-TOKENS.md */
+@theme {
+  --font-sans: "Plus Jakarta Sans Variable", "Noto Sans Devanagari", system-ui, sans-serif;
+  --color-primary: #04685f; --color-primary-dark: #03645f; --color-primary-soft: #e6f2f0; --color-accent: #0dbb8f;
+  --color-ink: #16242b; --color-muted: #5a6a7e; --color-line-strong: #7b8a99; --color-line: #d5dee0; --color-page: #f6f9f9;
+  --color-error: #b42318; --color-error-soft: #fef1f0; --color-warn: #8a4b00; --color-warn-soft: #fff6e5; --color-info: #1d4ed8; --color-info-soft: #eef4ff;
+  --color-chart-minus: #b45309;
+  --radius-control: 6px; --radius-card: 10px;
+  --shadow-float: 0 8px 24px rgb(22 36 43 / 0.14);
+}
+@layer base {
+  html { color: var(--color-ink); background: var(--color-page); }
+  body { font-family: var(--font-sans); font-size: 16px; line-height: 1.5; }
+  :lang(ne) { line-height: 1.65; }
+  :focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+  button { cursor: pointer; } button:disabled { cursor: not-allowed; }
+  dialog::backdrop { background: rgb(22 36 43 / 0.45); }
+  #print { display: none; }
+}
+@layer components {
+  .card { background: white; border: 1px solid var(--color-line); border-radius: var(--radius-card); }
+  .input { width: 100%; min-height: 40px; padding: 6px 10px; background: white; border: 1px solid var(--color-line-strong); border-radius: var(--radius-control); }
+  .input::placeholder { color: var(--color-muted); opacity: 1; }
+  .input[aria-invalid="true"] { border-color: var(--color-error); border-width: 2px; }
+  .input:disabled { background: var(--color-page); color: var(--color-muted); }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .tbl { width: 100%; font-size: 14px; line-height: 20px; border-collapse: collapse; }
+  .tbl th { text-align: left; font-weight: 600; color: var(--color-muted); padding: 10px 12px; border-bottom: 1px solid var(--color-line); white-space: nowrap; }
+  .tbl td { padding: 10px 12px; border-bottom: 1px solid var(--color-line); vertical-align: top; overflow-wrap: break-word; }
+  .tbl tr:last-child td { border-bottom: 0; }
+  .tbl th.num, .tbl td.num { text-align: right; white-space: nowrap; }
+  .tbl tfoot td { font-weight: 700; border-top: 2px solid var(--color-line); }
+}
+@media (min-width: 768px) and (max-width: 1279px) { .tbl { font-size: 13px; } .tbl th, .tbl td { padding-inline: 6px; } }
+@media (pointer: coarse) { .input, .btn { min-height: 44px; } }
+/* On phones each table row becomes a labelled card. */
+@media (max-width: 767px) {
+  .tbl thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .tbl, .tbl tbody, .tbl tfoot, .tbl tr, .tbl td { display: block; width: 100%; }
+  .tbl tr { padding: 10px 14px; border-bottom: 1px solid var(--color-line); }
+  .tbl tbody tr:last-child { border-bottom: 0; }
+  .tbl td, .tbl td.num { display: flex; justify-content: space-between; gap: 16px; padding: 3px 0; border: 0; text-align: right; white-space: normal; overflow-wrap: anywhere; }
+  .tbl td::before { content: attr(data-label); color: var(--color-muted); text-align: left; flex: none; max-width: 45%; }
+  .tbl td[data-label=""]::before { content: none; }
+  .tbl td:empty { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
+@media print {
+  html, body { background: white; }
+  #root, dialog { display: none !important; }
+  #print { display: block; color: black; }
+}

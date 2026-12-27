@@ -1,0 +1,2 @@
+{ "name": "Arogya Pharmacy", "short_name": "Arogya", "start_url": "/", "display": "standalone", "background_color": "#F6F9F9", "theme_color": "#04685F",
+  "icons": [ { "src": "/app-icon-192.png", "sizes": "192x192", "type": "image/png" }, { "src": "/app-icon-512.png", "sizes": "512x512", "type": "image/png" }, { "src": "/app-icon.svg", "sizes": "any", "type": "image/svg+xml" } ] }
