@@ -98,9 +98,19 @@ export function voidPurchase(s: Store, actor: Actor, id: number, reason: string)
   });
 }
 
-export const listPurchases = (s: Store, showCost: boolean, offset = 0) => s.all(`select p.id, p.supplier_bill_no, p.bill_date, p.voided_at, x.name supplier_name, u.name user_name,
-  (select count(*) from purchase_items where purchase_id = p.id) items ${showCost ? ", p.total_paisa, coalesce((select sum(amount_paisa) from supplier_payments where purchase_id = p.id and voided_at is null), 0) paid_paisa" : ""}
-  from purchases p join suppliers x on x.id = p.supplier_id join users u on u.id = p.created_by order by p.id desc limit 50 offset ?`, offset);
+export interface PurchaseFilter { q?: string; from?: string | undefined; to?: string | undefined; supplier?: number; status?: string; sort?: string; offset?: number; limit?: number }
+export function listPurchases(s: Store, showCost: boolean, f: PurchaseFilter = {}): { rows: Record<string, string | number | null>[]; count: number } {
+  const where: string[] = [], p: (string | number)[] = [], add = (sql: string, ...v: (string | number)[]) => { where.push(sql); p.push(...v); }, text = (f.q ?? "").trim();
+  if (text) { const like = `%${text.replace(/[\\%_]/g, "\\$&")}%`; add("(p.supplier_bill_no like ? escape '\\' or x.name like ? escape '\\')", like, like); }
+  if (f.from) add("p.bill_date >= ?", f.from); if (f.to) add("p.bill_date <= ?", f.to); if (f.supplier) add("p.supplier_id = ?", f.supplier);
+  if (f.status === "voided") add("p.voided_at is not null"); else if (f.status === "saved") add("p.voided_at is null");
+  // Sorting by cost would show staff which purchase cost more.
+  const order = ({ old: "p.bill_date, p.id", ...(showCost ? { high: "p.total_paisa desc, p.id desc", low: "p.total_paisa, p.id desc" } : {}) } as Record<string, string>)[f.sort ?? ""] ?? "p.bill_date desc, p.id desc";
+  const from = `from purchases p join suppliers x on x.id = p.supplier_id join users u on u.id = p.created_by ${where.length ? "where " + where.join(" and ") : ""}`;
+  return { count: s.num(`select count(*) ${from}`, ...p), rows: s.all(`select p.id, p.supplier_bill_no, p.bill_date, p.voided_at, x.name supplier_name, u.name user_name,
+    (select count(*) from purchase_items where purchase_id = p.id) items ${showCost ? ", p.total_paisa, coalesce((select sum(amount_paisa) from supplier_payments where purchase_id = p.id and voided_at is null), 0) paid_paisa" : ""}
+    ${from} order by ${order} limit ? offset ?`, ...p, f.limit ?? 50, f.offset ?? 0) };
+}
 export function purchaseDetails(s: Store, id: number, showCost: boolean) {
   const purchase = s.get(`select p.id, p.supplier_id, p.supplier_bill_no, p.bill_date, p.created_at, p.voided_at, p.void_reason, x.name supplier_name, u.name user_name
     ${showCost ? ", p.discount_paisa, p.other_charges_paisa, p.total_paisa, coalesce((select sum(amount_paisa) from supplier_payments where purchase_id = p.id and voided_at is null), 0) paid_paisa" : ""}

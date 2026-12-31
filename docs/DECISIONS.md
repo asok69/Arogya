@@ -51,6 +51,10 @@ Add new decisions at the end. If one changes, mark the old one "Replaced by" ins
 | 33 | Install with `npm ci --ignore-scripts` | npm would otherwise try to compile the database driver, which fails without build tools. It also blocks harmful scripts |
 | 34 | The shop logo is shrunk to at most 480 × 320 px and stored in the database as a PNG | It prints without internet and is included in backups. SVG is refused because it can contain scripts |
 | 35 | Report charts use one colour, with orange only for amounts below zero. The combined "All others" row has no bar | Easy to read, and one large bar does not hide the rest |
+| 36 | Cash received below the total, even 0, puts the rest on the customer's credit. An empty box means the exact amount | Typing 0 used to save the bill as fully paid |
+| 37 | The credit total counts only customers who owe. A customer the shop owes is not taken off it | Otherwise one customer's extra payment hides what another owes |
+| 38 | PDF files are made with PDFKit and Excel files by our own small writer. Both work without internet | The Noto Sans fonts in `server/fonts` let a PDF show Nepali names. Their licence is beside them |
+| 39 | Only the owner can download lists | A file of all customers or sales can leave the shop |
 
 ## Risks to watch
 

@@ -6,7 +6,7 @@ const out = "installer/app", run = (file, ...args) => execFileSync(process.execP
 run("node_modules/vite/bin/vite.js", "build");
 run("scripts/build-server.mjs", "--installer");
 rmSync(out, { recursive: true, force: true }); mkdirSync(join(out, "node_modules"), { recursive: true });
-for (const f of ["server.mjs", "client", "migrations"]) cpSync(join("dist", f), join(out, f), { recursive: true });
+for (const f of ["server.mjs", "client", "migrations", "fonts", "data.trie"]) cpSync(join("dist", f), join(out, f), { recursive: true });
 cpSync(process.execPath, join(out, basename(process.execPath)));
 const { createRequire } = await import("node:module"), require = createRequire(import.meta.url);
 const copy = (name) => {

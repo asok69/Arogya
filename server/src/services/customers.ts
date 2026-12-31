@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import type { z } from "zod";
 import type { cashInput, closingInput, customerInput, customerPaymentInput } from "@shared/schemas.ts";
+import { addDays } from "@shared/dates.ts";
 import { AppError, notFound } from "../errors.ts";
 import { cashMovements, customerPayments, customers, dailyClosings } from "../db/schema.ts";
 import type { Actor, Store } from "../store.ts";
@@ -11,11 +12,18 @@ export const BALANCE = `(c.opening_balance_paisa + coalesce((select sum(credit_p
   - coalesce((select sum(r.refund_udharo_paisa) from returns r join sales x on x.id = r.sale_id where x.customer_id = c.id), 0))`;
 export const customerBalance = (s: Store, id: number) => s.num(`select ${BALANCE} from customers c where c.id = ?`, id);
 
-export function listCustomers(s: Store, q: string) {
-  const like = `%${q.trim().replace(/[\\%_]/g, "\\$&")}%`;
-  return s.all(`select * from (select c.id, c.name, c.phone, c.address, c.is_active, ${BALANCE} balance_paisa from customers c where c.name like ? escape '\\' or c.phone like ? escape '\\')
-    order by balance_paisa desc, name collate nocase limit 500`, like, like);
+const CUSTOMER_ORDER: Record<string, string> = { high: "balance_paisa desc, name collate nocase", low: "balance_paisa, name collate nocase", name: "name collate nocase", old: "last_payment is not null, last_payment, balance_paisa desc" };
+export function listCustomers(s: Store, q: string, show = "", sort = "", limit = 1000) {
+  const like = `%${q.trim().replace(/[\\%_]/g, "\\$&")}%`, only = ({ owes: "where balance_paisa > 0", clear: "where balance_paisa <= 0" } as Record<string, string>)[show] ?? "";
+  return s.all(`select * from (select c.id, c.name, c.phone, c.address, c.is_active, ${BALANCE} balance_paisa, (select max(business_date) from customer_payments where customer_id = c.id and voided_at is null) last_payment from customers c where c.name like ? escape '\\' or c.phone like ? escape '\\') ${only}
+    order by ${CUSTOMER_ORDER[sort] ?? CUSTOMER_ORDER.high} limit ?`, like, like, limit);
 }
+/** What customers owe the shop. A customer the shop owes, and money owed to suppliers, are not taken off. */
+export const CREDIT_TOTAL = `select coalesce(sum(b), 0) from (select ${BALANCE} b from customers c) where b > 0`;
+export const creditSummary = (s: Store) => ({
+  totalPaisa: s.num(CREDIT_TOTAL), customers: s.num(`select count(*) from (select ${BALANCE} b from customers c) where b > 0`),
+  receivedPaisa: s.num("select coalesce(sum(amount_paisa), 0) from customer_payments where voided_at is null and business_date > ?", addDays(s.today(), -30)),
+});
 type CustomerInput = z.output<typeof customerInput>;
 export const createCustomer = (s: Store, actor: Actor, input: CustomerInput) => s.tx(() => {
   const c = s.db.insert(customers).values({ ...input, createdAt: s.nowIso() }).returning({ id: customers.id }).get();

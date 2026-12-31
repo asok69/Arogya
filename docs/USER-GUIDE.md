@@ -3,7 +3,7 @@
 ## Start and finish the day
 
 1. Open **Arogya** and log in with your own name.
-2. Look at the Dashboard for expired, expiring and low stock.
+2. Look at the Dashboard. The green panel shows today's highlights. Below it are expired, expiring and low stock.
 3. At closing time, open **Reports**, then **Daily closing**. Count the drawer and enter the amount. If it is different, write why.
 
 If you leave the counter, open your name at the top and choose **Lock screen**. Unfinished work is kept.
@@ -21,14 +21,29 @@ If you leave the counter, open your name at the top and choose **Lock screen**. 
 
 - Arogya sells the batch that expires first. To use another batch, choose it on the line.
 - Expired medicine cannot be sold.
+- Staff can give a discount up to the limit in **Settings**, **Shop and limits** (5% at first). The owner has no limit, but sees a note when passing it.
 - For a prescription medicine, tick that you saw the prescription and enter the prescriber's name.
 - "Same generic: pharmacist to confirm" is only information. Ask the pharmacist before giving a different brand.
 
-## Udharo
+## Credit (Udharo)
 
-**Sell on udharo:** press `F8` to choose the customer, then choose **Udharo**. Check the old and new balance before saving. If they pay part now, choose **Mix** and enter what they paid.
+**Sell on credit:** press `F8` to choose the customer, then choose **Credit (Udharo)**. Check the old and new balance before saving.
 
-**Take a payment:** open **Udharo**, choose the customer, then **Take payment**.
+**Part paid in cash:** choose **Cash** and enter what you received, even `0`. The rest goes to the customer's credit. Leave the box empty if the exact amount was paid.
+
+**Take a payment:** open **Credit (Udharo)**, choose the customer, then **Take payment**.
+
+The total at the top of the page is what customers owe the shop. Money the shop owes suppliers is not in it.
+
+## See past sales
+
+**New Sale** shows the latest five. Choose **View** to see what was sold, or **View all sales** to search and filter.
+
+## Find, sort and download
+
+- Every list has filters above it. **Clear filters** shows everything again.
+- In reports and short lists, select a column heading to sort by it.
+- **Download** (owner) gives a choice: **Excel** for adding up, **PDF** for reading, printing and sending, or **CSV** for other programs. The file has the same filters as the page.
 
 ## Returns and mistakes
 
@@ -53,7 +68,7 @@ Open **Settings**. Under **Shop logo**, choose a PNG or JPG picture. It is print
 
 ## Reports (owner)
 
-Each report starts with **In short**: the main points in words, then a chart. Point at a bar to see its amount. The full list is below.
+Choose a report, then the dates. The green panel shows the highlight: the main number and what stands out. Choose **Today** or **Yesterday** for the highlight of the day. Charts come next. Point at a bar to see its amount. The full list is below.
 
 ## Expiry (owner)
 

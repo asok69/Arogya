@@ -13,3 +13,6 @@ await build({
 });
 rmSync("dist/migrations", { recursive: true, force: true });
 cpSync("server/migrations", "dist/migrations", { recursive: true });
+rmSync("dist/fonts", { recursive: true, force: true });
+cpSync("server/fonts", "dist/fonts", { recursive: true });
+cpSync("node_modules/unicode-properties/data.trie", "dist/data.trie"); // read by the PDF part, from beside server.mjs

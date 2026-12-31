@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, CheckCircle2, Info, LoaderCircle, Search, X, XCircle } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowDownRight, ArrowLeft, ArrowUp, ArrowUpDown, ArrowUpRight, CheckCircle2, Info, LoaderCircle, Search, X, XCircle, type LucideIcon } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
-import { Link } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import type { ZodType } from "zod";
 import { daysBetween, formatBs, kathmanduDate, kathmanduTime } from "@shared/dates.ts";
 import { formatRs } from "@shared/money.ts";
@@ -16,8 +16,8 @@ export function useMe() { const me = useContext(MeContext)!; return { ...me, can
 // --- Buttons and links ---
 type Variant = "primary" | "secondary" | "danger" | "quiet";
 const LOOK: Record<Variant, string> = {
-  primary: "bg-primary text-white hover:bg-primary-dark disabled:bg-line disabled:text-muted", secondary: "bg-white text-ink border border-line-strong hover:bg-primary-soft disabled:text-muted disabled:border-line",
-  danger: "bg-error text-white hover:brightness-90 disabled:bg-line disabled:text-muted", quiet: "text-primary hover:bg-primary-soft disabled:text-muted",
+  primary: "bg-primary text-white hover:bg-primary-dark disabled:bg-line disabled:text-muted", secondary: "bg-primary-soft text-primary-dark border border-primary hover:bg-primary hover:text-white disabled:bg-white disabled:text-muted disabled:border-line",
+  danger: "bg-error text-white hover:brightness-90 disabled:bg-line disabled:text-muted", quiet: "bg-white text-primary border border-line-strong hover:border-primary hover:bg-primary-soft disabled:text-muted",
 };
 const btn = (v: Variant, extra = "") => `btn inline-flex min-h-10 items-center justify-center gap-2 rounded-control px-4 text-[15px] font-semibold ${LOOK[v]} ${extra}`;
 export function Button({ variant = "secondary", busy, className, children, ...p }: ComponentProps<"button"> & { variant?: Variant; busy?: boolean }) {
@@ -64,19 +64,30 @@ export function Notice({ tone = "info", children, action }: { tone?: Tone; child
 }
 
 // --- Page parts ---
-export function Page({ title, action, back, children }: { title: string; action?: ReactNode; back?: { to: string; label: string }; children: ReactNode }) {
+export function Page({ title, action, back, children }: { title: string; action?: ReactNode; back?: string; children: ReactNode }) {
   const t = useT();
+  const navigate = useNavigate(), seen = useLocation().key !== "default";
   useEffect(() => { document.title = `${title} | Arogya`; }, [title]);
   return <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 p-4 lg:p-6">
-    <header className="flex flex-wrap items-end justify-between gap-3"><div>{back && <TextLink to={back.to}>{t("Back to {page}", { page: back.label })}</TextLink>}<h1 className="text-2xl leading-8 font-bold">{title}</h1></div>{action && <div className="flex flex-wrap gap-2">{action}</div>}</header>{children}
+    <header className="flex flex-wrap items-center justify-between gap-3"><div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">{back && <Button onClick={() => (seen ? navigate(-1) : navigate(back))}><ArrowLeft size={20} aria-hidden />{t("Back")}</Button>}<h1 className="min-w-0 text-2xl leading-8 font-bold break-words">{title}</h1></div>{action && <div className="flex flex-wrap gap-2">{action}</div>}</header>{children}
   </div>;
 }
 export function Section({ title, action, children, className = "" }: { title: string; action?: ReactNode; children: ReactNode; className?: string }) {
   return <section className={`card ${className}`}><div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3"><h2 className="text-lg font-semibold">{title}</h2>{action}</div>{children}</section>;
 }
 export function Tabs({ items }: { items: { to: string; label: string; active: boolean }[] }) {
-  return <nav className="flex gap-1 overflow-x-auto border-b border-line" aria-label="Section">{items.map((i) => <Link key={i.to} to={i.to} aria-current={i.active ? "page" : undefined} className={`px-3 py-2 font-semibold whitespace-nowrap -outline-offset-2 ${i.active ? "border-b-2 border-primary text-primary" : "text-muted hover:text-ink"}`}>{i.label}</Link>)}</nav>;
+  return <nav className="flex flex-wrap gap-2" aria-label="Section">{items.map((i) => <Link key={i.to} to={i.to} aria-current={i.active ? "page" : undefined} className={`btn inline-flex min-h-10 items-center rounded-control border px-4 font-semibold ${i.active ? "border-primary bg-primary text-white" : "border-line-strong bg-white text-ink hover:border-primary hover:bg-primary-soft"}`}>{i.label}</Link>)}</nav>;
 }
+export type HighlightPoint = [LucideIcon, string] | false;
+/** The green panel: one big number, and what stands out beside it. */
+export function Highlight({ title, period, label, value, change, points }: { title: string; period: string; label: string; value: string; change?: { down: boolean; text: string } | undefined; points: HighlightPoint[] }) {
+  const id = useId(), Arrow = change?.down ? ArrowDownRight : ArrowUpRight, list = points.filter((p) => p !== false);
+  return <section aria-labelledby={id} className="grid overflow-hidden rounded-card bg-primary text-white lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+    <div className="flex flex-col gap-1 p-5 sm:p-6"><h2 id={id} className="text-lg font-semibold">{title}</h2><p>{period}</p><p className="mt-4 font-semibold">{label}</p><p className="text-[32px] leading-11 font-bold break-words tabular-nums sm:text-[44px] sm:leading-14" data-testid="highlight">{value}</p>
+      {change && <p className="mt-2 inline-flex items-center gap-2 self-start rounded-full bg-white px-3 py-1 text-sm font-semibold text-primary-dark"><Arrow size={18} aria-hidden />{change.text}</p>}</div>
+    {list.length > 0 && <ul className="flex flex-col justify-center gap-4 border-t border-white/30 p-5 sm:p-6 lg:my-6 lg:border-t-0 lg:border-l lg:py-0">{list.map(([Icon, text]) => <li key={text} className="flex items-start gap-3"><Icon size={24} className="mt-0.5 shrink-0" aria-hidden /><span className="min-w-0 text-[17px] leading-7 break-words">{text}</span></li>)}</ul>}</section>;
+}
+export const Stat = ({ label, children }: { label: string; children: ReactNode }) => <div className="card p-4"><dt className="text-sm font-semibold text-muted">{label}</dt><dd className="text-xl leading-9 font-bold tabular-nums">{children}</dd></div>;
 export function Empty({ children, action }: { children: ReactNode; action?: ReactNode }) { return <div className="flex flex-col items-center gap-3 px-4 py-10 text-center text-muted"><p>{children}</p>{action}</div>; }
 
 interface QueryLike<T> { data: T | undefined; error: unknown; isPending: boolean; refetch: () => unknown }
@@ -87,14 +98,18 @@ export function Loaded<T>({ q, children }: { q: QueryLike<T>; children: (data: T
   if (q.isPending) return <p role="status" className="flex items-center gap-2 p-6 text-muted"><LoaderCircle size={20} className="animate-spin" aria-hidden />{t("Loading")}</p>;
   return <Notice tone="error" action={<Button onClick={() => q.refetch()}>{t("Try again")}</Button>}>{text(q.error)}</Notice>;
 }
-export interface Column<T> { label: string; num?: boolean; cell: (row: T) => ReactNode }
+export interface Column<T> { label: string; num?: boolean; /** Gives the value to sort by. Leave out if the server has more rows than are shown. */ sort?: (row: T) => string | number | null | undefined; cell: (row: T) => ReactNode }
 export function Table<T>({ columns, rows, rowKey, empty, foot, caption }: { columns: Column<T>[]; rows: T[]; rowKey: (r: T) => string | number; empty: ReactNode; foot?: ReactNode[]; caption: string }) {
+  const t = useT(), [by, setBy] = useState<{ i: number; down: boolean } | null>(null), pick = by && columns[by.i]?.sort;
   if (!rows.length) return <Empty>{empty}</Empty>;
-  return <div className="md:overflow-x-auto"><table className="tbl"><caption className="sr-only">{caption}</caption>
-    <thead><tr>{columns.map((c, i) => <th key={i} scope="col" className={c.num ? "num" : ""}>{c.label || <span className="sr-only">-</span>}</th>)}</tr></thead>
-    <tbody>{rows.map((r) => <tr key={rowKey(r)}>{columns.map((c, i) => <td key={i} data-label={c.label} className={c.num ? "num" : ""}>{c.cell(r)}</td>)}</tr>)}</tbody>
+  // Rows with nothing in the column stay last.
+  const sorted = pick ? [...rows].sort((x, y) => { const a = pick(x), b = pick(y); if (a === b) return 0; if (a === null || a === undefined || a === "") return 1; if (b === null || b === undefined || b === "") return -1; const n = typeof a === "number" && typeof b === "number" ? a - b : String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: "base" }); return by.down ? -n : n; }) : rows;
+  const can = columns.flatMap((c, i) => (c.sort ? [i] : []));
+  return <>{can.length > 0 && <div className="border-b border-line p-4 md:hidden"><SelectField label={t("Sort by")} value={by ? `${by.i}${by.down ? "d" : "u"}` : ""} onChange={(v) => setBy(v ? { i: parseInt(v), down: v.endsWith("d") } : null)} options={[["", t("Usual order")], ...can.flatMap((i): [string, string][] => [[i + "u", t("{name}, lowest first", { name: columns[i]!.label })], [i + "d", t("{name}, highest first", { name: columns[i]!.label })]])]} /></div>}<div className="md:overflow-x-auto"><table className="tbl"><caption className="sr-only">{caption}</caption>
+    <thead><tr>{columns.map((c, i) => <th key={i} scope="col" aria-sort={by?.i === i ? (by.down ? "descending" : "ascending") : undefined} className={c.num ? "num" : ""}>{c.sort ? <button type="button" onClick={() => setBy((o) => (o?.i !== i ? { i, down: !!c.num } : { i, down: !o.down }))} className={`-mx-1 inline-flex min-h-8 items-center gap-1 rounded-control px-1 hover:bg-primary-soft hover:text-primary ${by?.i === i ? "text-primary" : ""} ${c.num ? "flex-row-reverse text-right" : "text-left"}`}>{c.label}{by?.i !== i ? <ArrowUpDown size={14} className="shrink-0" aria-hidden /> : by.down ? <ArrowDown size={14} className="shrink-0" aria-hidden /> : <ArrowUp size={14} className="shrink-0" aria-hidden />}</button> : c.label || <span className="sr-only">-</span>}</th>)}</tr></thead>
+    <tbody>{sorted.map((r) => <tr key={rowKey(r)}>{columns.map((c, i) => <td key={i} data-label={c.label} className={c.num ? "num" : ""}>{c.cell(r)}</td>)}</tr>)}</tbody>
     {foot && <tfoot><tr>{foot.map((f, i) => <td key={i} data-label={i === 0 ? "" : columns[i]!.label} className={columns[i]!.num ? "num" : ""}>{f}</td>)}</tr></tfoot>}
-  </table></div>;
+  </table></div></>;
 }
 export function Pager({ offset, size, more, onChange }: { offset: number; size: number; more: boolean; onChange: (n: number) => void }) {
   const t = useT();

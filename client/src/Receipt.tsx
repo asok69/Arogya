@@ -12,7 +12,7 @@ import { useMe } from "./ui.tsx";
 export interface BillItem { id: number; medicineName: string; qtyUnits: number; unitsPerPack: number; mrpPackPaisa: number; pricePackPaisa: number; grossPaisa: number; netPaisa: number; costPaisa?: number; batchNo: string; expiryDate: string; prescriber: string | null; prescriptionDate: string | null; returnedUnits: number }
 export interface BillData { sale: SaleHead; items: BillItem[]; payments: { method: "cash" | "esewa" | "khalti"; amountPaisa: number }[]; returns: { id: number; createdAt: string; reason: string; totalPaisa: number; refundUdharoPaisa: number; refundPaidPaisa: number; refundMethod: string; userName: string }[]; balancePaisa: number | null; returnUntil: string; today: string }
 export const billNo = (s: { fiscalYear: string; billSeq: number }) => `${s.fiscalYear}-${String(s.billSeq).padStart(6, "0")}`;
-export const METHOD = { cash: "Cash", esewa: "eSewa", khalti: "Khalti", bank: "Bank", udharo: "Udharo" } as const;
+export const METHOD = { cash: "Cash", esewa: "eSewa", khalti: "Khalti", bank: "Bank", udharo: "Credit (Udharo)" } as const;
 
 function Receipt({ b, config, logo: shopLogo, lang }: { b: BillData; config: Me["config"]; logo: string | null; lang: Lang }) {
   const t = (s: string, p?: Record<string, string | number>) => translate(lang, s, p), { shop, receipt } = config, s = b.sale;
@@ -26,7 +26,7 @@ function Receipt({ b, config, logo: shopLogo, lang }: { b: BillData; config: Me[
     {b.items.map((i) => { const packs = i.qtyUnits % i.unitsPerPack === 0, perPack = i.unitsPerPack > 1; return <div key={i.id} style={{ marginBottom: 4, breakInside: "avoid" }}><div style={{ fontWeight: 600 }}>{i.medicineName}</div>
       {row(perPack ? (packs ? (i.qtyUnits === i.unitsPerPack ? t("1 pack × {rate}", { rate: paisaToText(i.pricePackPaisa) }) : t("{n} packs × {rate}", { n: i.qtyUnits / i.unitsPerPack, rate: paisaToText(i.pricePackPaisa) })) : t("{n} units, {rate} per pack of {size}", { n: i.qtyUnits, rate: paisaToText(i.pricePackPaisa), size: i.unitsPerPack })) : `${i.qtyUnits} × ${paisaToText(i.pricePackPaisa)}`, paisaToText(i.grossPaisa))}<div style={{ fontSize: "0.88em" }}>{t("Batch")} {i.batchNo}, {t("expiry")} {i.expiryDate.slice(5, 7)}/{i.expiryDate.slice(0, 4)}</div></div>; })}{line}
     {(s.discountPaisa > 0 || s.roundingPaisa > 0) && row(t("Before discount"), formatRs(s.grossPaisa))}{s.discountPaisa > 0 && row(t("Discount"), formatRs(-s.discountPaisa))}{s.roundingPaisa > 0 && row(t("Rounding"), formatRs(-s.roundingPaisa))}<div style={{ fontSize: "1.2em" }}>{row(t("Total"), formatRs(s.totalPaisa), true)}</div>
-    {b.payments.map((p, i) => <div key={i}>{row(t(METHOD[p.method]), formatRs(p.amountPaisa))}</div>)}{s.creditPaisa > 0 && row(t("Udharo"), formatRs(s.creditPaisa))}{b.balancePaisa !== null && row(t("Balance now"), formatRs(b.balancePaisa), true)}{s.returnedPaisa > 0 && row(t("Returned"), formatRs(-s.returnedPaisa))}{line}
+    {b.payments.map((p, i) => <div key={i}>{row(t(METHOD[p.method]), formatRs(p.amountPaisa))}</div>)}{s.creditPaisa > 0 && row(t("Credit (Udharo)"), formatRs(s.creditPaisa))}{b.balancePaisa !== null && row(t("Balance now"), formatRs(b.balancePaisa), true)}{s.returnedPaisa > 0 && row(t("Returned"), formatRs(-s.returnedPaisa))}{line}
     <div style={{ textAlign: "center" }}>{receipt.footer && <div>{receipt.footer}</div>}<div>{t("Served by {name}", { name: s.userName })}</div><img src={logo} alt="Arogya" style={{ height: 18, margin: "6px auto 0" }} /></div></div>;
 }
 

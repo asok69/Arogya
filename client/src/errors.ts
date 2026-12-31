@@ -17,7 +17,7 @@ export const ERRORS: Record<string, string> = {
   duplicate_bill: msg("This supplier bill number was already entered."), discount_too_big: msg("The discount is larger than the total."), paid_too_much: msg("The amount paid is larger than the total."),
   discount_limit: msg("Staff can give up to {percent}% discount. Ask the owner."), total_changed: msg("The total has changed. Check it and save again."),
   not_enough_stock: msg("There is not enough stock for this."), batch_expired: msg("This batch has expired and cannot be sold or received."), batch_expired_field: msg("This date has passed."),
-  prescription_needed: msg("Confirm the prescription for {name}."), customer_needed: msg("Choose a customer for the udharo part."),
+  prescription_needed: msg("Confirm the prescription for {name}."), customer_needed: msg("Choose a customer for the credit (udharo) part."),
   clock_back: msg("The computer date is earlier than the last bill ({last}). The owner must check the date on the Dashboard."),
   already_voided: msg("This was already voided."), has_returns: msg("This bill has returns, so it cannot be voided."), purchase_used: msg("Some of this stock was already sold or moved, so the purchase cannot be voided."),
   return_too_late: msg("Staff can accept returns for {days} days. Ask the owner."), return_too_many: msg("Only {left} units of {name} are left to return."), wrong_supplier: msg("One of these batches came from another supplier."),

@@ -90,11 +90,19 @@ export interface SaleHead { id: number; fiscalYear: string; billSeq: number; bus
 const HEAD = `select x.id, x.fiscal_year, x.bill_seq, x.business_date, x.created_at, x.gross_paisa, x.discount_paisa, x.rounding_paisa, x.total_paisa, x.credit_paisa, x.customer_id, c.name customer_name, c.phone customer_phone,
   x.voided_at, x.void_reason, u.name user_name, coalesce((select sum(total_paisa) from returns where sale_id = x.id), 0) returned_paisa
   from sales x left join customers c on c.id = x.customer_id join users u on u.id = x.created_by`;
-export function listSales(s: Store, q: string, offset = 0): SaleHead[] {
-  const text = q.trim(), no = /^(?:(\d{4}\/\d{2})-)?0*(\d+)$/.exec(text);
-  if (!text) return s.all(`${HEAD} order by x.id desc limit 50 offset ?`, offset);
-  if (no && (no[1] || no[2]!.length < 7)) return s.all(`${HEAD} where x.bill_seq = ? and (? is null or x.fiscal_year = ?) order by x.id desc limit 50 offset ?`, Number(no[2]), no[1] ?? null, no[1] ?? null, offset);
-  return s.all(`${HEAD} where c.name like ? escape '\\' or c.phone like ? escape '\\' order by x.id desc limit 50 offset ?`, ...[0, 1].map(() => `%${text.replace(/[\\%_]/g, "\\$&")}%`), offset);
+export interface SaleFilter { q?: string; from?: string | undefined; to?: string | undefined; pay?: string; status?: string; sort?: string; offset?: number; limit?: number }
+const SALE_ORDER: Record<string, string> = { new: "x.id desc", old: "x.id", high: "x.total_paisa desc, x.id desc", low: "x.total_paisa, x.id desc" };
+/** Bills that match every filter. Voided bills are listed but not added to the total. */
+export function listSales(s: Store, f: SaleFilter = {}): { rows: SaleHead[]; count: number; totalPaisa: number } {
+  const text = (f.q ?? "").trim(), no = /^(?:(\d{4}\/\d{2})-)?0*(\d+)$/.exec(text), where: string[] = [], p: (string | number)[] = [];
+  const add = (sql: string, ...v: (string | number)[]) => { where.push(sql); p.push(...v); };
+  if (no && (no[1] || no[2]!.length < 7)) { add("x.bill_seq = ?", Number(no[2])); if (no[1]) add("x.fiscal_year = ?", no[1]); }
+  else if (text) { const like = `%${text.replace(/[\\%_]/g, "\\$&")}%`; add("(c.name like ? escape '\\' or c.phone like ? escape '\\')", like, like); }
+  if (f.from) add("x.business_date >= ?", f.from); if (f.to) add("x.business_date <= ?", f.to);
+  if (f.pay === "credit") add("x.credit_paisa > 0"); else if (f.pay) add("exists(select 1 from sale_payments where sale_id = x.id and method = ?)", f.pay);
+  if (f.status === "voided") add("x.voided_at is not null"); else if (f.status === "returned") add("exists(select 1 from returns where sale_id = x.id)"); else if (f.status === "saved") add("x.voided_at is null");
+  const cond = where.length ? "where " + where.join(" and ") : "", all = s.get<{ count: number; totalPaisa: number }>(`select count(*) count, coalesce(sum(iif(x.voided_at is null, x.total_paisa, 0)), 0) total_paisa from sales x left join customers c on c.id = x.customer_id ${cond}`, ...p)!;
+  return { rows: s.all(`${HEAD} ${cond} order by ${SALE_ORDER[f.sort ?? ""] ?? SALE_ORDER.new} limit ? offset ?`, ...p, f.limit ?? 50, f.offset ?? 0), ...all };
 }
 export function saleDetails(s: Store, id: number, showCost = false) {
   const sale = s.get<SaleHead>(`${HEAD} where x.id = ?`, id);

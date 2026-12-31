@@ -39,7 +39,7 @@ const NAV: { to: string; label: string; icon: LucideIcon; phone?: boolean; match
   { to: "/sale", label: msg("New Sale"), icon: ShoppingCart, phone: true, match: ["/sale", "/bills"] },
   { to: "/stock", label: msg("Stock"), icon: Package, phone: true, match: ["/stock"] },
   { to: "/purchases", label: msg("Purchases"), icon: Truck, match: ["/purchases"] },
-  { to: "/udharo", label: msg("Udharo"), icon: UserRound, phone: true, match: ["/udharo"] },
+  { to: "/udharo", label: msg("Credit (Udharo)"), icon: UserRound, phone: true, match: ["/udharo"] },
   { to: "/reports", label: msg("Reports"), icon: BarChart3, match: ["/reports"] },
 ];
 
@@ -86,14 +86,14 @@ function Shell() {
       </main>
     </div>
     <nav aria-label={t("Main menu")} className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-white md:hidden">
-      {[...NAV.filter((n) => n.phone), { to: "/more", label: msg("More"), icon: Menu, match: ["/more", "/purchases", "/reports"] }].map((n) => <Link key={n.to} to={n.to} aria-current={active(n) ? "page" : undefined} className={`flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 text-[12px] font-semibold -outline-offset-2 ${active(n) ? "text-primary shadow-[inset_0_2px_0_var(--color-primary)]" : "text-muted"}`}><n.icon size={20} aria-hidden />{t(n.label)}</Link>)}
+      {[...NAV.filter((n) => n.phone), { to: "/more", label: msg("More"), icon: Menu, match: ["/more", "/purchases", "/reports"] }].map((n) => <Link key={n.to} to={n.to} aria-current={active(n) ? "page" : undefined} className={`flex min-h-14 flex-col items-center justify-center gap-0.5 px-0.5 text-center text-[12px] leading-4 font-semibold -outline-offset-2 ${active(n) ? "text-primary shadow-[inset_0_2px_0_var(--color-primary)]" : "text-muted"}`}><n.icon size={20} aria-hidden />{t(n.label)}</Link>)}
     </nav>
   </div>;
 }
 
 function More() {
   const t = useT();
-  return <Page title={t("More")}><div className="card divide-y divide-line">{[...NAV.filter((n) => !n.phone), { to: "/bills", label: msg("Find a bill"), icon: ReceiptText }].map((n) => <Link key={n.to} to={n.to} className="flex min-h-14 items-center gap-3 px-4 font-semibold"><n.icon size={20} aria-hidden />{t(n.label)}</Link>)}</div></Page>;
+  return <Page title={t("More")}><div className="card divide-y divide-line">{[...NAV.filter((n) => !n.phone), { to: "/bills", label: msg("Sales and bills"), icon: ReceiptText }].map((n) => <Link key={n.to} to={n.to} className="flex min-h-14 items-center gap-3 px-4 font-semibold"><n.icon size={20} aria-hidden />{t(n.label)}</Link>)}</div></Page>;
 }
 
 function UserMenu() {

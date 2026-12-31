@@ -1,6 +1,6 @@
 import { z } from "zod";
 import * as S from "@shared/schemas.ts";
-import { addDays } from "@shared/dates.ts";
+import { addDays, formatBs } from "@shared/dates.ts";
 import { AppError } from "../errors.ts";
 import { COOKIE, type Route } from "../app.ts";
 import * as auth from "../services/auth.ts";
@@ -9,13 +9,16 @@ import { confirmClock, getConfig, getLogo, saveConfig, setLogo } from "../servic
 import * as cust from "../services/customers.ts";
 import { installLicence, licenceStatus, requireLicence, shopName } from "../services/licence.ts";
 import * as buy from "../services/purchases.ts";
-import { dashboard, reportCsv, runReport } from "../services/reports.ts";
+import { say as translate, toCsvFile, toPdf, toXlsx } from "../services/files.ts";
+import { dashboard, LISTS, REPORT_TITLES, runReport } from "../services/reports.ts";
 import * as sell from "../services/sales.ts";
 import * as stock from "../services/stock.ts";
 import * as transfer from "../services/transfer.ts";
 import type { FastifyReply } from "fastify";
 
 const search = z.object({ q: z.string().max(100).default(""), offset: z.coerce.number().int().min(0).default(0) });
+const word = z.string().max(100).optional(), day = z.union([S.dateText, z.literal("")]).optional();
+const filters = search.extend({ from: day, to: day, show: word, sort: word, status: word, pay: word, category: word, supplier: word, limit: z.coerce.number().int().min(1).max(50).default(50) });
 const cookieOptions = { path: "/", httpOnly: true, sameSite: "strict", maxAge: 12 * 3600 } as const;
 const csv = (reply: FastifyReply, name: string, text: string) => reply.type("text/csv; charset=utf-8").header("content-disposition", `attachment; filename="${name}.csv"`).send(text);
 const MB = 1024 * 1024;
@@ -48,7 +51,7 @@ export function registerRoutes(route: Route, key: string | null) {
   route("GET", "/dashboard", "dashboard", ({ s, can }) => dashboard(s, can("report")));
 
   // --- Stock ---
-  route("GET", "/medicines", "medicine.view", ({ s, query }) => stock.searchMedicines(s, query.q, { offset: query.offset, limit: query.list ? 50 : 20, all: !!query.list }), { query: search.extend({ list: z.string().optional() }) });
+  route("GET", "/medicines", "medicine.view", ({ s, query }) => (query.list ? stock.listMedicines(s, query as stock.StockFilter) : stock.searchMedicines(s, query.q, { offset: query.offset })), { query: filters.extend({ list: z.string().optional() }) });
   route("POST", "/medicines", "medicine.edit", ({ s, actor, body }) => stock.createMedicine(s, actor, body), { body: S.medicineInput });
   route("GET", "/medicines/:id", "medicine.view", ({ s, id, can }) => stock.medicineDetails(s, id, can("cost.view")));
   route("PUT", "/medicines/:id", "medicine.edit", ({ s, actor, id, body }) => stock.editMedicine(s, actor, id, body), { body: S.medicineInput });
@@ -68,7 +71,7 @@ export function registerRoutes(route: Route, key: string | null) {
   route("POST", "/suppliers/:id/payments", "supplier.manage", ({ s, actor, id, body }) => buy.paySupplier(s, actor, id, body), { body: S.supplierPaymentInput });
   route("POST", "/supplier-payments/:id/void", "supplier.manage", ({ s, actor, id, body }) => buy.voidSupplierPayment(s, actor, id, body.reason), { body: S.reasonInput });
   route("POST", "/supplier-returns", "stock.adjust", ({ s, actor, body }) => buy.returnToSupplier(s, actor, body), { body: S.supplierReturnInput });
-  route("GET", "/purchases", "purchase.view", ({ s, query, can }) => buy.listPurchases(s, can("cost.view"), query.offset), { query: search });
+  route("GET", "/purchases", "purchase.view", ({ s, query, can }) => buy.listPurchases(s, can("cost.view"), { ...query, supplier: Number(query.supplier) || 0 } as buy.PurchaseFilter), { query: filters });
   route("POST", "/purchases", "purchase.create", ({ s, actor, body }) => { requireLicence(s, key); return buy.savePurchase(s, actor, body); }, { body: S.purchaseInput });
   route("GET", "/purchases/:id", "purchase.view", ({ s, id, can }) => buy.purchaseDetails(s, id, can("cost.view")));
   route("POST", "/purchases/:id/void", "purchase.void", ({ s, actor, id, body }) => buy.voidPurchase(s, actor, id, body.reason), { body: S.reasonInput });
@@ -76,13 +79,14 @@ export function registerRoutes(route: Route, key: string | null) {
   // --- Sales ---
   route("POST", "/quote", "sale", ({ s, actor, body }) => { const { costs: _c, ...q } = sell.quote(s, actor, body); return q; }, { body: S.quoteInput });
   route("POST", "/sales", "sale", ({ s, actor, body }) => { requireLicence(s, key); return sell.saveSale(s, actor, body); }, { body: S.saleInput });
-  route("GET", "/sales", "sale.view", ({ s, query }) => sell.listSales(s, query.q, query.offset), { query: search });
+  route("GET", "/sales", "sale.view", ({ s, query, can }) => { const { totalPaisa, ...r } = sell.listSales(s, query as sell.SaleFilter); return can("report") ? { ...r, totalPaisa } : r; }, { query: filters });
   route("GET", "/sales/:id", "sale.view", ({ s, id, can }) => sell.saleDetails(s, id, can("cost.view")));
   route("POST", "/sales/:id/void", "sale.void", ({ s, actor, id, body }) => sell.voidSale(s, actor, id, body.reason), { body: S.reasonInput });
   route("POST", "/sales/:id/returns", "return", ({ s, actor, id, body }) => sell.saveReturn(s, actor, id, body), { body: S.returnInput });
 
-  // --- Udharo ---
-  route("GET", "/customers", "customer", ({ s, query }) => cust.listCustomers(s, query.q), { query: search });
+  // --- Credit (udharo) ---
+  route("GET", "/customers", "customer", ({ s, query }) => cust.listCustomers(s, query.q, query.show, query.sort), { query: filters });
+  route("GET", "/customers/summary", "customer", ({ s }) => cust.creditSummary(s));
   route("POST", "/customers", "customer", ({ s, actor, body }) => cust.createCustomer(s, actor, body), { body: S.customerInput });
   route("GET", "/customers/:id", "customer", ({ s, id }) => cust.customerStatement(s, id));
   route("PUT", "/customers/:id", "customer", ({ s, actor, id, body }) => cust.editCustomer(s, actor, id, body), { body: S.customerInput });
@@ -94,12 +98,20 @@ export function registerRoutes(route: Route, key: string | null) {
   route("GET", "/closing", "closing", ({ s, can }) => ({ ...cust.drawer(s), manual: cust.manualCash(s), history: can("report") ? cust.listClosings(s) : [] }));
   route("POST", "/closing", "closing", ({ s, actor, body }) => cust.closeDay(s, actor, body), { body: S.closingInput });
   route("POST", "/cash", "cash", ({ s, actor, body }) => cust.recordCash(s, actor, body), { body: S.cashInput });
-  route("GET", "/reports/:name", "report", ({ s, req, reply, query }) => {
-    const to = query.to ?? s.today(), from = query.from ?? addDays(to, -29), name = (req.params as { name: string }).name;
+  const range = (s: Parameters<typeof runReport>[0], q: { from?: string | undefined; to?: string | undefined }) => {
+    const to = q.to || s.today(), from = q.from || addDays(to, -29);
     if (from > to) throw new AppError("date_order", 400, {}, { from: "date_order" });
-    const r = runReport(s, name, from, to);
-    return query.csv ? csv(reply, `arogya-${name}-${to}`, reportCsv(r)) : { ...r, from, to };
-  }, { query: z.object({ from: S.dateText.optional(), to: S.dateText.optional(), csv: z.string().optional() }) });
+    return { from, to };
+  };
+  route("GET", "/reports/:name", "report", ({ s, req, query }) => { const { from, to } = range(s, query); return { ...runReport(s, (req.params as { name: string }).name, from, to), from, to }; }, { query: filters });
+  // Any report or list as a file for Excel, for reading and printing, or for other programs.
+  route("GET", "/download/:name", "report", async ({ s, req, reply, query, session }) => {
+    const { name } = req.params as { name: string }, lang = session.user.lang as "en" | "ne", list = Object.hasOwn(LISTS, name) ? LISTS[name]! : null, { from, to } = list ? { from: query.from, to: query.to } : range(s, query);
+    const r = list ? list.make(s, query as unknown as Record<string, string>) : runReport(s, name, from!, to!), date = (d: string) => `${formatBs(d, lang)} (${d})`, today = s.today();
+    const period = (r.ranged || list) && (from || to) ? [from, to].map((d) => (d ? date(d) : "...")).join(" – ") : date(today), h = { shop: shopName(s, key) || "Arogya", title: translate(lang, list?.title ?? REPORT_TITLES[name]!), period, lang };
+    const file = query.format === "csv" ? toCsvFile(r, h) : query.format === "pdf" ? await toPdf(s, r, h) : toXlsx(r, h);
+    return reply.type({ csv: "text/csv; charset=utf-8", pdf: "application/pdf", xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }[query.format]).header("content-disposition", `attachment; filename="arogya-${name === "udharo" || name === "customers" ? "credit" : name === "medicines" ? "stock" : name}-${today}.${query.format}"`).send(file);
+  }, { query: filters.extend({ format: z.enum(["xlsx", "pdf", "csv"]).default("xlsx") }) });
 
   // --- Settings ---
   route("GET", "/settings", "settings", ({ s }) => getConfig(s));
@@ -110,7 +122,7 @@ export function registerRoutes(route: Route, key: string | null) {
   route("GET", "/users", "users", ({ s }) => auth.listUsers(s));
   route("POST", "/users", "users", ({ s, actor, body }) => auth.createUser(s, actor, body), { body: S.userInput });
   route("PUT", "/users/:id", "users", ({ s, actor, id, body }) => auth.editUser(s, actor, id, body), { body: S.userEdit });
-  route("GET", "/audit", "audit", ({ s, query }) => s.all("select a.id, a.created_at, a.action, a.entity, a.entity_id, a.before_json, a.after_json, u.name user_name from audit_log a left join users u on u.id = a.user_id order by a.id desc limit 50 offset ?", query.offset), { query: search });
+  route("GET", "/audit", "audit", ({ s, query }) => s.all("select a.id, a.created_at, a.action, a.entity, a.entity_id, a.before_json, a.after_json, u.name user_name from audit_log a left join users u on u.id = a.user_id where (? = '' or date(a.created_at, '+5 hours', '+45 minutes') >= ?) and (? = '' or date(a.created_at, '+5 hours', '+45 minutes') <= ?) and (? = 0 or a.user_id = ?) order by a.id desc limit 50 offset ?", query.from ?? "", query.from ?? "", query.to ?? "", query.to ?? "", Number(query.show) || 0, Number(query.show) || 0, query.offset), { query: filters });
 
   route("GET", "/backups", "backup", ({ s }) => backup.listBackups(s));
   route("POST", "/backups", "backup", ({ s }) => backup.backupNow(s, "manual"));

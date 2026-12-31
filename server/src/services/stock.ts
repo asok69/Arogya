@@ -91,6 +91,22 @@ export function adjustStock(s: Store, actor: Actor, input: { batchId: number; ty
 }
 
 export interface ExpiryRow { batchId: number; medicineId: number; brandName: string; strength: string; form: string; batchNo: string; expiryDate: string; qtyOnHand: number; unitsPerPack: number; supplierId: number | null; supplierName: string | null; costPaisa?: number }
+export interface StockFilter { q?: string; show?: string; category?: string; sort?: string; offset?: number; limit?: number }
+/** The Stock page. Unlike the search box, it can filter and sort by stock, which needs the stock of every medicine. */
+export function listMedicines(s: Store, f: StockFilter = {}): { rows: (MedicineRow & { category: string })[]; total: number; categories: string[] } {
+  const p: Record<string, string | number> = { today: s.today(), limit: f.limit ?? 50, offset: f.offset ?? 0 };
+  const where = (f.q ?? "").toLowerCase().trim().split(/\s+/).filter(Boolean).slice(0, 6).map((w, i) => { p["w" + i] = `%${w.replace(/[\\%_]/g, "\\$&")}%`; return `m.search_text like :w${i} escape '\\'`; });
+  if (f.category) { p.category = f.category; where.push("m.category = :category"); }
+  const show = ({ in: "where stockUnits > 0", low: "where isActive = 1 and reorderLevelUnits > 0 and stockUnits <= reorderLevelUnits", out: "where isActive = 1 and stockUnits = 0", rx: "where prescriptionRequired = 1", unused: "where isActive = 0" } as Record<string, string>)[f.show ?? ""] ?? "";
+  const order = ({ less: "stockUnits, ", more: "stockUnits desc, ", expiry: "nextExpiry is null, nextExpiry, ", cheap: "sellPackPaisa is null, sellPackPaisa, ", dear: "sellPackPaisa desc, " } as Record<string, string>)[f.sort ?? ""] ?? "";
+  const list = `with x as (select m.id, m.brand_name brandName, m.generic_name genericName, m.strength, m.form, m.manufacturer, m.category, m.shelf_location shelfLocation, m.barcode, m.units_per_pack unitsPerPack, m.reorder_level_units reorderLevelUnits, m.prescription_required prescriptionRequired, m.is_active isActive, ${STOCK} stockUnits,
+      (select min(b.expiry_date) from batches b where b.medicine_id = m.id and b.qty_on_hand > 0 and b.expiry_date >= :today) nextExpiry,
+      (select b.sell_pack_paisa from batches b where b.medicine_id = m.id and b.qty_on_hand > 0 and b.expiry_date >= :today order by b.expiry_date, b.id limit 1) sellPackPaisa
+    from medicines m ${where.length ? "where " + where.join(" and ") : ""})`;
+  const rows = s.sqlite.prepare(`${list} select *, count(*) over () total from x ${show} order by ${order}brandName collate nocase, strength limit :limit offset :offset`).all(p) as (MedicineRow & { category: string; total: number })[];
+  return { rows: rows.map(({ total: _t, ...r }) => r), total: rows[0]?.total ?? 0, categories: s.all<{ c: string }>("select distinct category c from medicines where category <> '' order by category collate nocase").map((x) => x.c) };
+}
+
 export function expiryList(s: Store, showCost: boolean): ExpiryRow[] {
   const until = addDays(s.today(), getConfig(s).alerts.expiryDays[2]);
   const rows = s.all<ExpiryRow & { costTotalPaisa?: number; unitsReceived?: number }>(`select b.id batch_id, m.id medicine_id, m.brand_name, m.strength, m.form, b.batch_no, b.expiry_date, b.qty_on_hand, b.units_per_pack, b.supplier_id, p.name supplier_name

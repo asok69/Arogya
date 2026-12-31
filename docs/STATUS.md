@@ -1,4 +1,4 @@
-# Status on 2026-12-27
+# Status on 2026-12-31
 
 Phases 1 to 5 are built. Phase 6 (several counters) is not.
 
@@ -6,8 +6,10 @@ Phases 1 to 5 are built. Phase 6 (several counters) is not.
 
 - All required tests in the brief: batch order and splitting, expiry on the last valid day and the day after, two sales at once, failed sales, udharo balances, price rounding, staff limits, restore into an empty installation, and every main journey with the internet blocked.
 - The six main journeys in a real browser, including a three-item sale by keyboard alone.
-- 29 pages at 1366 px and 360 px: no sideways scrolling, and no WCAG 2.2 A or AA problems found by axe.
+- 31 pages at 1366, 1024 and 360 px: no sideways scrolling, and no WCAG 2.2 A or AA problems found by axe.
 - Medicine search with 10,000 medicines: under 100 ms on the development computer.
+
+- Every list and report downloaded as Excel, PDF and CSV, with Nepali names in the PDF. The Excel files were opened in LibreOffice, not in Microsoft Excel.
 
 ## Not tested yet
 

@@ -136,7 +136,7 @@ describe("reports", () => {
     expect((await get("profit")).totals).toEqual({ units: 10, sales: 10000, cost: 12000, profit: -2000 }); expect((await get("sales")).totals).toMatchObject({ total: 20000, returned: 10000, net: 10000, cash: 20000 });
     expect((await get("stock-value")).totals).toMatchObject({ units: 85, cost: 68000, mrp: 85000 }); expect((await get("losses")).rows[0]).toMatchObject({ units: -5, cost: -4000 }); expect((await get("dues")).totals.due).toBe(80000);
     for (const n of ["expiry", "udharo", "closings"]) expect((await t.owner.get("/reports/" + n)).status).toBe(200);
-    expect((await t.owner.get("/reports/sales?csv=1")).body).toContain("Net sales (Rs)"); expect((await t.owner.get("/reports/constructor")).status).toBe(404);
+    expect((await t.owner.get("/download/sales?format=csv")).body).toContain("Net sales (Rs)"); expect((await t.owner.get("/reports/constructor")).status).toBe(404);
   });
 });
 
@@ -150,7 +150,7 @@ describe("licence", () => {
     expect((await t.owner.post("/licence", { text: make() })).status).toBe(200); expect((await t.staff.get("/me")).body.config.shop.name).toBe("Licensed Pharmacy");
     await t.receive(m); const c = await t.customer(); expect((await t.sale(t.staff, [{ medicineId: m, units: 1 }], { customerId: c, credit: true })).status).toBe(200);
     t.clock.now = new Date("2027-02-01T06:00:00Z"); const o = await t.login("owner", "owner-pass-1"); expect((await t.sale(o, [{ medicineId: m, units: 1 }])).body.code).toBe("licence_expired");
-    expect((await o.post(`/customers/${c}/payments`, { idempotencyKey: t.key(), amountPaisa: 500, method: "cash" })).status).toBe(200); expect((await o.get("/reports/sales?csv=1")).status).toBe(200); expect((await o.post("/backups")).status).toBe(200);
+    expect((await o.post(`/customers/${c}/payments`, { idempotencyKey: t.key(), amountPaisa: 500, method: "cash" })).status).toBe(200); expect((await o.get("/download/sales?format=pdf")).status).toBe(200); expect((await o.post("/backups")).status).toBe(200);
   });
 });
 
@@ -191,5 +191,49 @@ describe("shop logo", () => {
     expect((await t.owner.put("/settings/logo", { image: png })).status).toBe(200); expect((await t.staff.get("/logo")).status).toBe(200); expect((await t.staff.get("/me")).body.logo).toMatch(/^[0-9a-f]{12}$/);
     const n = await shop({ owner: false }); await n.client().raw("/setup/restore", makeBackup(t.store)); expect((await (await n.login("staff", "staff-pass-1")).get("/logo")).status).toBe(200);
     await t.owner.put("/settings/logo", { image: null }); expect((await t.staff.get("/me")).body.logo).toBeNull();
+  });
+});
+
+describe("lists, filters and downloads", () => {
+  it("adds up only what customers owe, and filters bills", async () => {
+    const t = await shop(), m = await t.medicine(), a = await t.customer(), b = await t.customer(); await t.receive(m);
+    const one = [{ medicineId: m, units: 10, batchId: null }];
+    await t.sale(t.staff, one, { customerId: a, payments: [{ method: "cash", amountPaisa: 4000 }] }); await t.sale(t.staff, one, { customerId: b, payments: [] }); await t.sale(t.staff, one);
+    // Customer b is owed money by the shop. That must not hide what a owes.
+    const pay = await t.owner.post(`/customers/${b}/payments`, { idempotencyKey: t.key(), amountPaisa: 10000, method: "cash" }); expect(pay.status).toBe(200);
+    const bill = (await t.owner.get("/sales?pay=credit&sort=old")).body; expect(bill.count).toBe(2); expect((await t.owner.post(`/sales/${bill.rows[1].id}/void`, { reason: "x" })).status).toBe(200);
+    expect((await t.owner.get("/customers/" + b)).body.customer.balancePaisa).toBe(-10000);
+    expect((await t.staff.get("/customers/summary")).body).toMatchObject({ totalPaisa: 6000, customers: 1, receivedPaisa: 10000 }); expect((await t.owner.get("/dashboard")).body.udharoPaisa).toBe(6000); expect((await t.owner.get("/reports/udharo")).body.totals.balance).toBe(6000);
+    expect((await t.staff.get("/customers?show=owes")).body.map((c: { id: number }) => c.id)).toEqual([a]);
+    const get = async (q: string) => (await t.owner.get("/sales?" + q)).body; expect(await get("")).toMatchObject({ count: 3, totalPaisa: 20000 }); expect((await get("status=voided")).count).toBe(1); expect((await get("pay=cash")).count).toBe(2); expect((await get("to=2020-01-01")).count).toBe(0); expect((await get("sort=old")).rows[0].billSeq).toBe(1);
+    expect((await t.staff.get("/sales")).body.totalPaisa).toBeUndefined();
+  });
+  it("filters and sorts stock and purchases, and keeps costs from staff", async () => {
+    const t = await shop(), a = await t.medicine({ category: "Pain", reorderLevelUnits: 500 }), b = await t.medicine({ category: "Heart" }); await t.receive(a); await t.receive(b, { packs: 2, mrpPackPaisa: 50000, ratePackPaisa: 40000 }); await t.medicine();
+    const ids = async (q: string) => (await t.staff.get("/medicines?list=1&" + q)).body.rows.map((m: { id: number }) => m.id);
+    expect(await ids("show=low")).toEqual([a]); expect((await ids("show=in&sort=less"))).toEqual([b, a]); expect(await ids("category=Heart")).toEqual([b]); expect((await ids("show=out")).length).toBe(1); expect((await ids("sort=dear"))[0]).toBe(b);
+    expect((await t.owner.get("/purchases?sort=high")).body.rows[0].totalPaisa).toBe(80000); expect((await t.staff.get("/purchases?sort=high")).body.rows[0].totalPaisa).toBeUndefined(); expect((await t.owner.get("/purchases?supplier=999")).body.count).toBe(0);
+  });
+  it("makes every list and report as Excel, PDF and CSV, for the owner only", async () => {
+    const t = await shop(), m = await t.medicine({ brandName: "<Tom & \"Co\">" }), c = await t.customer(); await t.receive(m); await t.sale(t.owner, [{ medicineId: m, units: 3, batchId: null }], { customerId: c, credit: true });
+    await t.owner.post("/customers", { name: "राम श्रेष्ठ Shop", phone: "" }); await t.owner.put("/account/language", { lang: "ne" });
+    for (const name of ["sales", "profit", "stock-value", "expiry", "losses", "dues", "udharo", "closings", "bills", "medicines", "customers", "purchases", "suppliers", "reorder"]) {
+      expect((await t.staff.get(`/download/${name}`)).status).toBe(403);
+      for (const [format, start] of [["xlsx", "PK"], ["pdf", "%PDF-"], ["csv", "\ufeff"]]) { const r = await t.owner.get(`/download/${name}?format=${format}&from=2026-12-01&to=2026-12-27`); expect([name, format, r.status, String(r.body).startsWith(start!)]).toEqual([name, format, 200, true]); }
+    }
+    expect((await t.owner.get("/download/constructor")).status).toBe(404);
+  });
+  it("shows today's highlights, compared with yesterday at the same time, without amounts for staff", async () => {
+    const t = await shop(), m = await t.medicine(), c = await t.customer(); await t.receive(m); const sell = async (units: number, o = {}) => t.sale(await t.login("staff", "staff-pass-1"), [{ medicineId: m, units, batchId: null }], o);
+    await sell(10); t.clock.now = new Date("2026-12-27T10:00:00Z"); await sell(20); // yesterday: 100 in the morning, 200 later
+    t.clock.now = new Date("2026-12-28T06:30:00Z"); await sell(5, { customerId: c, credit: true });
+    const o = await t.login("owner", "owner-pass-1"), st = await t.login("staff", "staff-pass-1"), d = (await o.get("/dashboard")).body;
+    expect(d).toMatchObject({ billsToday: 1, salesTodayPaisa: 5000, yesterdayPaisa: 30000, yesterdayByNowPaisa: 10000, topMedicinePaisa: 5000, creditTodayPaisa: 5000, medicinesToday: 1 }); expect(d.week.at(-1).paisa).toBe(5000); expect(d.week.at(-2).paisa).toBe(30000);
+    const seen = (await st.get("/dashboard")).body; expect(seen.topMedicine).toBe(d.topMedicine); expect(Object.keys(seen).filter((k) => /Paisa|week/.test(k))).toEqual([]);
+  });
+  it("enforces the discount limit exactly, and follows a changed setting", async () => {
+    const t = await shop(), m = await t.medicine(); await t.receive(m); const items = [{ medicineId: m, units: 10, batchId: null }], give = (who: typeof t.owner, discountPaisa: number) => t.sale(who, items, { discountPaisa });
+    expect((await give(t.staff, 500)).status).toBe(200); expect((await give(t.staff, 501)).body.code).toBe("discount_limit"); expect((await give(t.owner, 5000)).status).toBe(200); expect((await give(t.owner, 10001)).body.code).toBe("discount_too_big");
+    const cfg = (await t.owner.get("/settings")).body; await t.owner.put("/settings", { ...cfg, limits: { ...cfg.limits, staffDiscountPercent: 10 } }); expect((await give(t.staff, 1000)).status).toBe(200); expect((await give(t.staff, 1001)).body.code).toBe("discount_limit");
   });
 });

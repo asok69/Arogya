@@ -7,10 +7,12 @@ function ticks(min: number, max: number): number[] {
   const out: number[] = []; for (let v = Math.floor(min / step) * step; v < max + step; v += step) out.push(v);
   return out;
 }
+/** Short amounts for the scale: 500, 2k, 1.5 lakh. */
+export const axisText = (t: (s: string, p?: Record<string, string | number>) => string) => (paisa: number) => { const v = paisa / 100, a = Math.abs(v); return a >= 100_000 ? t("{n} lakh", { n: +(v / 100_000).toFixed(1) }) : a >= 1000 ? t("{n}k", { n: +(v / 1000).toFixed(1) }) : String(+v.toFixed(1)); };
 /** One bar for each day or month. Point at a bar, or use the arrow keys, to read it. The table below has the same numbers. */
 export function Columns({ points, format, axis, label }: { points: Point[]; format: (v: number) => string; axis: (v: number) => string; label: string }) {
   const [at, setAt] = useState<number | null>(null), box = useRef<HTMLDivElement>(null), scale = ticks(Math.min(0, ...points.map((p) => p.value)), Math.max(0, ...points.map((p) => p.value)));
-  const low = scale[0]!, high = scale.at(-1)!, y = (v: number) => ((v - low) / (high - low)) * 100, every = Math.ceil(points.length / 6), now = at === null ? null : points[at];
+  const low = scale[0]!, high = scale.at(-1)!, y = (v: number) => ((v - low) / (high - low)) * 100, every = Math.ceil(points.length / 5), now = at === null ? null : points[at];
   const keys = (e: KeyboardEvent) => { const go = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (go) { e.preventDefault(); setAt((i) => Math.max(0, Math.min(points.length - 1, i === null ? (go > 0 ? 0 : points.length - 1) : i + go))); } else if (e.key === "Escape") setAt(null); };
   return <figure className="m-0 flex gap-2" aria-label={label}>
     <div className="relative h-56 w-14 shrink-0 text-right text-[13px] text-muted tabular-nums" aria-hidden>{scale.map((v) => <span key={v} className="absolute right-0 translate-y-1/2" style={{ bottom: `${y(v)}%` }}>{axis(v)}</span>)}</div>

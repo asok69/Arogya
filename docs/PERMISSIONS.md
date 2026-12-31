@@ -29,7 +29,7 @@ The server checks every request. Hiding a button is only for convenience.
 | See supplier dues, record later payments | Yes | No | Proposed |
 | Daily closing, drawer figures only | Yes | Yes | Proposed |
 | Record cash in or out of the drawer | Yes | Yes, logged | Proposed |
-| See profit, stock value and full reports, export CSV | Yes | No | Brief |
+| See profit, stock value and full reports, download lists and reports | Yes | No | Brief |
 | Manage users and settings | Yes | No | Brief |
 | Backup, restore, import, export | Yes | No | Brief |
 | View the audit log | Yes | No | Proposed |
